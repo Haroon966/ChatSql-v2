@@ -1,0 +1,133 @@
+services:
+  # Dev: superuser is fine. For production, use a dedicated DB role with SELECT-only on app schemas
+  # and set DATABASE_URL accordingly (Phase 6.1).
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: chatsql-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: chatsql
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
+  langfuse:
+    image: langfuse/langfuse:2
+    container_name: chatsql-langfuse
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/public/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    ports:
+      - "3001:3000"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/langfuse
+      NEXTAUTH_URL: http://localhost:3001
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-dev-langfuse-nextauth-secret-change-me}
+      SALT: ${LANGFUSE_SALT:-dev-langfuse-salt-change-me}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      TELEMETRY_ENABLED: "false"
+      LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: chatsql-backend
+    restart: unless-stopped
+    # DB URLs come from ./backend/.env (remote or local). Do not require compose postgres.
+    env_file:
+      - path: ./backend/.env
+        required: false
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).read()\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 360s
+    ports:
+      - "8000:8000"
+    volumes:
+      - huggingface_hub_cache:/app/.cache/huggingface
+      # Vanna Chroma fallback embeddings (when pgvector unavailable); persists across restarts
+      - vanna_chroma_data:/app/.cache/chatsql
+    environment:
+      # DATABASE_URL / DATA_DATABASE_URL: set in ./backend/.env only (compose must not override).
+      # JWT_SECRET / JWT_*: also from ./backend/.env only — compose `environment` overrides env_file and
+      # caused tokens from /auth/login to be signed with a different secret than operators expected.
+      SCHEMA_INTROSPECTION_SCHEMAS: ${SCHEMA_INTROSPECTION_SCHEMAS:-public}
+      # Embeddings on disk (Chroma); avoids pgvector on Postgres. Override in backend/.env if you want auto/pgvector.
+      VANNA_VECTOR_BACKEND: chromadb
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      VANNA_MODEL: ${VANNA_MODEL:-claude-sonnet-4-6}
+      # GROQ_API_KEY: set in optional ./backend/.env (env_file above). Do not pass empty GROQ_API_KEY here or it overrides .env.
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      CORS_ORIGINS: http://localhost:3000
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: http://langfuse:3000
+      ENVIRONMENT: development
+      HF_HOME: /app/.cache/huggingface
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+        NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-dev-nextauth-secret-change-me}
+    container_name: chatsql-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    ports:
+      - "3000:3000"
+    environment:
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-dev-nextauth-secret-change-me}
+      NEXTAUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_COPILOTKIT_RUNTIME_URL: /api/copilotkit
+      AUTH_TRUST_HOST: "true"
+      # Server-side fetches (NextAuth, /api/query/stream) must reach the backend by compose service name
+      INTERNAL_API_URL: http://backend:8000
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_COPILOT_MODEL: ${GROQ_COPILOT_MODEL:-llama-3.3-70b-versatile}
+
+volumes:
+  postgres_data:
+    driver: local
+  huggingface_hub_cache:
+    driver: local
+  vanna_chroma_data:
+    driver: local

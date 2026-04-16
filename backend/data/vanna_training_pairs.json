@@ -1,0 +1,46 @@
+[
+  {
+    "question": "how many teachers are in the system",
+    "sql": "SELECT COUNT(*) AS total_teachers FROM teachers"
+  },
+  {
+    "question": "how many teachers completed level 0 training",
+    "sql": "SELECT COUNT(*) FROM training_completions WHERE level = 0"
+  },
+  {
+    "question": "how many teachers completed level 1 training",
+    "sql": "SELECT COUNT(*) FROM training_completions WHERE level = 1"
+  },
+  {
+    "question": "how many teachers completed level 2 training",
+    "sql": "SELECT COUNT(*) FROM training_completions WHERE level = 2"
+  },
+  {
+    "question": "list teachers who completed level 2 training",
+    "sql": "SELECT t.name, t.email FROM teachers t JOIN training_completions tc ON t.id = tc.teacher_id WHERE tc.level = 2"
+  },
+  {
+    "question": "which teachers have not completed any training",
+    "sql": "SELECT t.name, t.email FROM teachers t WHERE NOT EXISTS (SELECT 1 FROM training_completions tc WHERE tc.teacher_id = t.id)"
+  },
+  {
+    "question": "show training levels and their names",
+    "sql": "SELECT level, name FROM training_levels ORDER BY level"
+  },
+  {
+    "question": "how many completions are recorded per training level",
+    "sql": "SELECT level, COUNT(*) AS completions FROM training_completions GROUP BY level ORDER BY level"
+  },
+  {
+    "question": "latest completion date per teacher",
+    "sql": "SELECT t.name, MAX(tc.completed_at) AS last_completed_at FROM teachers t JOIN training_completions tc ON t.id = tc.teacher_id GROUP BY t.id, t.name ORDER BY t.name"
+  },
+  {
+    "question": "count teachers who completed both level 0 and level 1",
+    "sql": "SELECT COUNT(*) FROM teachers t WHERE EXISTS (SELECT 1 FROM training_completions tc0 WHERE tc0.teacher_id = t.id AND tc0.level = 0) AND EXISTS (SELECT 1 FROM training_completions tc1 WHERE tc1.teacher_id = t.id AND tc1.level = 1)"
+  },
+  {
+    "question": "emails of teachers who completed orientation (level 0)",
+    "sql": "SELECT DISTINCT t.email FROM teachers t JOIN training_completions tc ON t.id = tc.teacher_id WHERE tc.level = 0"
+  }
+]

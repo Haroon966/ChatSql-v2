@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChatSQL — NL → SQL</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════════════════════════════════════════
+   DESIGN TOKENS
+═══════════════════════════════════════════════════ */
+:root {
+  /* Brand palette */
+  --ember:        #f04e23;
+  --ember-dim:    rgba(240,78,35,0.12);
+  --ember-glow:   rgba(240,78,35,0.25);
+  --golden:       #f0a500;
+  --golden-dim:   rgba(240,165,0,0.12);
+  --melodic:      #f5f2ea;
+  --obsidian:     #2a2a28;
+
+  /* Sidebar widths */
+  --sw-full: 240px;
+  --sw-icon: 60px;
+
+  /* Typography */
+  --font-display: 'Syne', sans-serif;
+  --font-mono:    'JetBrains Mono', monospace;
+
+  /* Transitions */
+  --t: 0.28s cubic-bezier(0.4,0,0.2,1);
+}
+
+/* ── DARK THEME ── */
+[data-theme="dark"] {
+  --bg:          #1c1c1a;
+  --bg2:         #222220;
+  --surface:     #272725;
+  --surface2:    #2f2f2c;
+  --surface3:    #363633;
+  --border:      #3a3a36;
+  --border-hi:   #4a4a44;
+  --text:        #f0ede4;
+  --text-muted:  #8a8a7e;
+  --text-dim:    #52524a;
+  --accent:      var(--ember);
+  --accent2:     var(--golden);
+  --accent-dim:  var(--ember-dim);
+  --accent2-dim: var(--golden-dim);
+  --code-bg:     #1a1a18;
+  --shadow:      0 8px 32px rgba(0,0,0,0.5);
+  --glow:        0 0 40px var(--ember-glow);
+  --logo-text:   var(--ember);
+}
+
+/* ── LIGHT THEME ── */
+[data-theme="light"] {
+  --bg:          #f5f2ea;
+  --bg2:         #efebe0;
+  --surface:     #ffffff;
+  --surface2:    #f8f5ee;
+  --surface3:    #f0ede4;
+  --border:      #e0ddd4;
+  --border-hi:   #ccc9be;
+  --text:        #1c1c1a;
+  --text-muted:  #5a5a50;
+  --text-dim:    #9a9a8e;
+  --accent:      var(--ember);
+  --accent2:     #c88a00;
+  --accent-dim:  var(--ember-dim);
+  --accent2-dim: var(--golden-dim);
+  --code-bg:     #1c1c1a;
+  --shadow:      0 8px 32px rgba(0,0,0,0.12);
+  --glow:        0 0 30px rgba(240,78,35,0.15);
+  --logo-text:   var(--ember);
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 14px;
+  display: flex;
+  transition: background var(--t), color var(--t);
+}
+
+/* ═══════════════════════════════════════════════════
+   SCAN-LINE OVERLAY (futuristic texture)
+═══════════════════════════════════════════════════ */
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.015) 2px,
+    rgba(0,0,0,0.015) 4px
+  );
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* ═══════════════════════════════════════════════════
+   SIDEBAR
+═══════════════════════════════════════════════════ */
+.sidebar {
+  width: var(--sw-full);
+  min-width: var(--sw-full);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  transition: width var(--t), min-width var(--t);
+  overflow: hidden;
+  position: relative;
+  z-index: 20;
+  flex-shrink: 0;
+}
+
+.sidebar.collapsed {
+  width: var(--sw-icon);
+  min-width: var(--sw-icon);
+}
+
+/* Header */
+.sb-header {
+  padding: 18px 14px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.logo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+
+.logo-mark {
+  width: 32px; height: 32px;
+  background: var(--ember);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 20px var(--ember-glow);
+}
+
+/* animated corner accent on logo */
+.logo-mark::before {
+  content: '';
+  position: absolute;
+  top: -4px; right: -4px;
+  width: 10px; height: 10px;
+  background: var(--golden);
+  border-radius: 50%;
+  animation: logoPulse 2.5s ease-in-out infinite;
+}
+
+@keyframes logoPulse {
+  0%,100% { transform: scale(1); opacity: 0.9; }
+  50%      { transform: scale(1.5); opacity: 0.4; }
+}
+
+.logo-mark svg { color: #fff; }
+
+.logo-text-wrap { overflow: hidden; white-space: nowrap; }
+.logo-name {
+  font-size: 17px; font-weight: 800; letter-spacing: -0.5px;
+  color: var(--text);
+  line-height: 1;
+}
+.logo-name span { color: var(--ember); }
+.logo-tag {
+  font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--accent2); font-weight: 500; margin-top: 2px;
+  font-family: var(--font-mono);
+}
+
+.new-btn {
+  width: 100%;
+  background: var(--ember);
+  border: none; border-radius: 10px;
+  padding: 9px 12px;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 12px; font-weight: 600;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  gap: 7px;
+  letter-spacing: 0.3px;
+  transition: background 0.2s, box-shadow 0.2s, transform 0.15s;
+  box-shadow: 0 2px 12px var(--ember-glow);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.sidebar.collapsed .new-btn { border-radius: 10px; padding: 9px; }
+.sidebar.collapsed .new-btn .btn-label { display: none; }
+
+.new-btn:hover {
+  background: #e03d12;
+  box-shadow: 0 4px 20px var(--ember-glow);
+  transform: translateY(-1px);
+}
+
+/* Nav */
+.sb-nav {
+  padding: 10px 8px 0;
+  flex-shrink: 0;
+}
+
+.nav-item {
+  display: flex; align-items: center; gap: 11px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 13px; font-weight: 500;
+  color: var(--text-muted);
+  transition: all 0.18s;
+  white-space: nowrap;
+  overflow: hidden;
+  position: relative;
+}
+
+.nav-item:hover { background: var(--surface2); color: var(--text); }
+
+.nav-item.active {
+  background: var(--accent-dim);
+  color: var(--ember);
+}
+
+.nav-item.active::before {
+  content: '';
+  position: absolute; left: 0; top: 20%; bottom: 20%;
+  width: 3px; background: var(--ember);
+  border-radius: 0 3px 3px 0;
+}
+
+.nav-item svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+.nav-label {
+  opacity: 1;
+  transition: opacity var(--t);
+  overflow: hidden;
+}
+
+.sidebar.collapsed .nav-label { opacity: 0; width: 0; }
+
+/* Tooltip on collapsed */
+.sidebar.collapsed .nav-item {
+  justify-content: center;
+  padding: 10px;
+}
+
+.sidebar.collapsed .nav-item::after {
+  content: attr(data-tip);
+  position: absolute; left: calc(var(--sw-icon) + 8px);
+  background: var(--obsidian); color: #fff;
+  font-size: 11px; font-weight: 500;
+  padding: 5px 10px; border-radius: 6px;
+  white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity 0.15s;
+  z-index: 50;
+}
+
+.sidebar.collapsed .nav-item:hover::after { opacity: 1; }
+
+/* Section label */
+.sb-section {
+  padding: 14px 18px 5px;
+  font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--text-dim); font-weight: 600;
+  font-family: var(--font-mono);
+  white-space: nowrap; overflow: hidden;
+  transition: opacity var(--t);
+}
+
+.sidebar.collapsed .sb-section { opacity: 0; }
+
+/* Recent list */
+.sb-recent {
+  flex: 1; overflow-y: auto;
+  padding: 0 8px 10px;
+}
+
+.sb-recent::-webkit-scrollbar { width: 3px; }
+.sb-recent::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+.recent-item {
+  padding: 7px 10px;
+  border-radius: 8px; cursor: pointer;
+  transition: background 0.18s;
+  overflow: hidden;
+}
+
+.recent-item:hover { background: var(--surface2); }
+
+.ri-text {
+  font-size: 12px; color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-weight: 400; font-family: var(--font-display);
+}
+
+.ri-time { font-size: 10px; color: var(--text-dim); font-family: var(--font-mono); margin-top: 1px; }
+
+.sidebar.collapsed .sb-recent { display: none; }
+
+/* Footer */
+.sb-footer {
+  padding: 10px 8px;
+  border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 4px;
+  flex-shrink: 0;
+}
+
+.sb-footer-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px; cursor: pointer;
+  transition: background 0.18s;
+  overflow: hidden; white-space: nowrap;
+}
+
+.sb-footer-row:hover { background: var(--surface2); }
+.sb-footer-row svg { flex-shrink: 0; width: 16px; height: 16px; color: var(--text-muted); }
+.sb-footer-label { font-size: 12px; color: var(--text-muted); font-weight: 500; transition: opacity var(--t); }
+.sidebar.collapsed .sb-footer-label { opacity: 0; width: 0; }
+.sidebar.collapsed .sb-footer-row { justify-content: center; padding: 10px; }
+
+/* Avatar */
+.avatar-wrap {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: 10px; cursor: pointer;
+  transition: background 0.18s; overflow: hidden; white-space: nowrap;
+}
+
+.avatar-wrap:hover { background: var(--surface2); }
+
+.avatar {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--ember), var(--golden));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; color: #fff; flex-shrink: 0;
+}
+
+.av-info { overflow: hidden; }
+.av-name { font-size: 12px; font-weight: 600; }
+.av-role { font-size: 10px; color: var(--text-dim); font-family: var(--font-mono); }
+
+.sidebar.collapsed .av-info { display: none; }
+.sidebar.collapsed .avatar-wrap { justify-content: center; padding: 10px; }
+
+/* Collapse toggle */
+.collapse-btn {
+  position: absolute;
+  top: 20px; right: -13px;
+  width: 26px; height: 26px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  z-index: 30;
+  transition: background 0.2s, transform 0.3s;
+  color: var(--text-muted);
+}
+
+.collapse-btn:hover { background: var(--surface3); color: var(--text); }
+.sidebar.collapsed .collapse-btn { transform: rotate(180deg); }
+
+/* ═══════════════════════════════════════════════════
+   MAIN
+═══════════════════════════════════════════════════ */
+.main {
+  flex: 1;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  min-width: 0;
+}
+
+/* Futuristic grid bg */
+.main::before {
+  content: '';
+  position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background-image:
+    linear-gradient(rgba(240,78,35,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(240,78,35,0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 0%, transparent 70%);
+}
+
+/* radial glow orbs */
+.main::after {
+  content: '';
+  position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(ellipse 40% 30% at 15% 10%, var(--ember-dim) 0%, transparent 60%),
+    radial-gradient(ellipse 30% 25% at 85% 85%, var(--golden-dim) 0%, transparent 60%);
+}
+
+/* ── TOPBAR ── */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 20px;
+  height: 54px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(var(--bg), 0.8);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  position: relative; z-index: 10; flex-shrink: 0;
+  transition: background var(--t);
+}
+
+[data-theme="dark"] .topbar { background: rgba(28,28,26,0.9); }
+[data-theme="light"] .topbar { background: rgba(245,242,234,0.9); }
+
+.tb-left { display: flex; align-items: center; gap: 10px; }
+.tb-title { font-size: 16px; font-weight: 700; letter-spacing: -0.3px; }
+
+.status-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #3ecb7a;
+  box-shadow: 0 0 8px rgba(62,203,122,0.6);
+  animation: blink 2.5s ease-in-out infinite;
+}
+
+@keyframes blink {
+  0%,100% { opacity: 1; }
+  50%      { opacity: 0.3; }
+}
+
+.tb-badge {
+  background: var(--accent-dim);
+  border: 1px solid rgba(240,78,35,0.3);
+  border-radius: 20px; padding: 3px 10px;
+  font-size: 9px; color: var(--ember);
+  letter-spacing: 1.5px; text-transform: uppercase;
+  font-weight: 700; font-family: var(--font-mono);
+}
+
+.tb-right { display: flex; align-items: center; gap: 6px; }
+
+/* Theme toggle */
+.theme-toggle {
+  display: flex; align-items: center;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 20px; padding: 3px;
+  cursor: pointer; gap: 2px;
+}
+
+.tt-btn {
+  width: 28px; height: 26px;
+  border-radius: 16px; border: none; background: none;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; color: var(--text-dim);
+  transition: all 0.2s; font-size: 13px;
+}
+
+.tt-btn.active {
+  background: var(--ember);
+  color: #fff;
+  box-shadow: 0 0 10px var(--ember-glow);
+}
+
+.icon-btn {
+  width: 34px; height: 34px;
+  background: none; border: 1px solid transparent;
+  border-radius: 9px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-muted); transition: all 0.18s;
+}
+
+.icon-btn:hover { background: var(--surface2); border-color: var(--border); color: var(--text); }
+
+/* ── PANELS ── */
+.panel { display: none; flex: 1; flex-direction: column; overflow: hidden; position: relative; z-index: 1; }
+.panel.active { display: flex; }
+
+/* ── CHAT PANEL ── */
+#chatPanel { flex-direction: column; }
+
+.chat-scroll {
+  flex: 1; overflow-y: auto;
+  position: relative; z-index: 1;
+}
+
+.chat-scroll::-webkit-scrollbar { width: 5px; }
+.chat-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 5px; }
+
+/* ── WELCOME ── */
+.welcome {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 100%;
+  padding: 50px 32px 20px;
+  animation: fadeUp 0.5s ease both;
+}
+
+@keyframes fadeUp {
+  from { opacity:0; transform:translateY(20px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+
+.wlc-icon {
+  position: relative; margin-bottom: 20px;
+}
+
+.wlc-hex {
+  width: 64px; height: 64px;
+  background: var(--ember);
+  border-radius: 18px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 24px; color: #fff;
+  box-shadow: 0 0 50px var(--ember-glow), 0 0 100px rgba(240,78,35,0.1);
+  animation: hexPulse 3s ease-in-out infinite;
+  position: relative; z-index: 1;
+}
+
+@keyframes hexPulse {
+  0%,100% { box-shadow: 0 0 40px var(--ember-glow), 0 0 80px rgba(240,78,35,0.1); }
+  50%      { box-shadow: 0 0 60px rgba(240,78,35,0.5), 0 0 120px rgba(240,78,35,0.2); }
+}
+
+.wlc-ring {
+  position: absolute; inset: -12px;
+  border: 1px solid rgba(240,78,35,0.3);
+  border-radius: 28px;
+  animation: ringPulse 3s ease-in-out infinite 0.5s;
+}
+
+.wlc-ring2 {
+  position: absolute; inset: -22px;
+  border: 1px solid rgba(240,78,35,0.12);
+  border-radius: 36px;
+  animation: ringPulse 3s ease-in-out infinite 1s;
+}
+
+@keyframes ringPulse {
+  0%,100% { opacity:0.6; transform:scale(1); }
+  50%      { opacity:0.2; transform:scale(1.05); }
+}
+
+.welcome h1 {
+  font-size: 30px; font-weight: 800; letter-spacing: -1px;
+  text-align: center; margin-bottom: 8px;
+}
+
+.welcome h1 span { color: var(--ember); }
+
+.welcome p {
+  color: var(--text-muted); font-size: 13px;
+  text-align: center; margin-bottom: 36px;
+  max-width: 400px; line-height: 1.7;
+  font-family: var(--font-mono); font-weight: 300;
+}
+
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px; width: 100%; max-width: 680px;
+}
+
+.sug-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px; padding: 14px 16px;
+  cursor: pointer; transition: all 0.22s;
+  text-align: left;
+  animation: fadeUp 0.5s ease both;
+  position: relative; overflow: hidden;
+}
+
+.sug-card::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, var(--ember-dim), transparent);
+  opacity: 0; transition: opacity 0.2s;
+  border-radius: inherit;
+}
+
+.sug-card:hover { border-color: var(--ember); transform: translateY(-2px); box-shadow: 0 8px 28px rgba(0,0,0,0.25); }
+.sug-card:hover::after { opacity: 1; }
+.sug-card:active { transform: translateY(0); }
+
+.sc-icon {
+  width: 30px; height: 30px; border-radius: 8px;
+  background: var(--accent-dim);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; margin-bottom: 10px;
+  position: relative; z-index: 1;
+}
+
+.sc-text {
+  font-size: 12.5px; color: var(--text-muted);
+  line-height: 1.5; font-weight: 500;
+  position: relative; z-index: 1;
+}
+
+.sug-card:hover .sc-text { color: var(--text); }
+
+/* Animation delays */
+.sug-card:nth-child(1) { animation-delay: 0.08s; }
+.sug-card:nth-child(2) { animation-delay: 0.14s; }
+.sug-card:nth-child(3) { animation-delay: 0.20s; }
+.sug-card:nth-child(4) { animation-delay: 0.26s; }
+.sug-card:nth-child(5) { animation-delay: 0.32s; }
+
+/* ── MESSAGES ── */
+.messages {
+  padding: 20px 32px;
+  display: flex; flex-direction: column;
+  gap: 4px;
+  max-width: 860px; margin: 0 auto; width: 100%;
+}
+
+.msg-group {
+  animation: fadeUp 0.3s ease both;
+}
+
+.message {
+  display: flex; gap: 12px; align-items: flex-start; padding: 3px 0;
+}
+
+.msg-av {
+  width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 700; margin-top: 4px;
+}
+
+.msg-av.user { background: linear-gradient(135deg, var(--ember), var(--golden)); color: #fff; }
+.msg-av.ai   { background: var(--obsidian); color: var(--ember); border: 1px solid var(--border); font-family: var(--font-mono); font-size: 9px; }
+
+.msg-body { flex: 1; min-width: 0; }
+
+.msg-head {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 5px;
+}
+
+.msg-name { font-size: 12px; font-weight: 700; letter-spacing: 0.3px; }
+.msg-name.ai   { color: var(--ember); }
+.msg-name.user { color: var(--golden); }
+.msg-ts { font-size: 10px; color: var(--text-dim); font-family: var(--font-mono); }
+
+.msg-text { font-size: 13.5px; line-height: 1.7; color: var(--text); word-break: break-word; font-weight: 400; }
+.msg-text p { margin-bottom: 8px; }
+.msg-text p:last-child { margin-bottom: 0; }
+
+/* SQL Block */
+.sql-wrap {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden; margin: 10px 0;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
+}
+
+.sql-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 14px;
+  background: rgba(240,78,35,0.06);
+  border-bottom: 1px solid var(--border);
+}
+
+.sql-label {
+  font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--ember); font-family: var(--font-mono); font-weight: 500;
+  display: flex; align-items: center; gap: 6px;
+}
+
+.sql-label::before {
+  content: '';
+  display: inline-block;
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--ember);
+  box-shadow: 0 0 6px var(--ember-glow);
+}
+
+.copy-sql {
+  background: none; border: none; cursor: pointer;
+  font-size: 10px; color: var(--text-dim);
+  font-family: var(--font-mono); font-weight: 400;
+  display: flex; align-items: center; gap: 4px;
+  padding: 3px 8px; border-radius: 5px; transition: all 0.18s;
+}
+
+.copy-sql:hover { background: rgba(255,255,255,0.06); color: var(--text); }
+
+.sql-code {
+  padding: 14px 16px;
+  font-family: var(--font-mono);
+  font-size: 12px; line-height: 1.8;
+  overflow-x: auto; white-space: pre;
+}
+
+.kw  { color: #7eb8e0; }
+.fn  { color: var(--golden); }
+.str { color: #e07b5a; }
+.num { color: #a88fd4; }
+.cmt { color: var(--text-dim); }
+
+/* Result */
+.result-tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(62,203,122,0.1);
+  border: 1px solid rgba(62,203,122,0.25);
+  border-radius: 20px; padding: 4px 12px;
+  font-size: 10px; color: #3ecb7a;
+  font-family: var(--font-mono); font-weight: 500;
+  margin: 6px 0 8px;
+}
+
+.tbl-wrap {
+  border: 1px solid var(--border);
+  border-radius: 10px; overflow: hidden; margin-bottom: 10px;
+}
+
+.data-tbl {
+  width: 100%; border-collapse: collapse; font-size: 12px;
+}
+
+.data-tbl th {
+  background: var(--surface3); padding: 7px 14px;
+  text-align: left; font-size: 9px; letter-spacing: 1.5px;
+  text-transform: uppercase; color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono); font-weight: 500;
+}
+
+.data-tbl td {
+  padding: 8px 14px;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+  color: var(--text); font-family: var(--font-mono);
+}
+
+[data-theme="light"] .data-tbl td { border-bottom: 1px solid rgba(0,0,0,0.04); }
+.data-tbl tr:last-child td { border-bottom: none; }
+.data-tbl tr:hover td { background: var(--surface2); }
+
+.insight {
+  padding: 10px 14px;
+  background: var(--golden-dim);
+  border-left: 3px solid var(--golden);
+  border-radius: 0 8px 8px 0;
+  font-size: 12.5px; color: var(--text-muted);
+  margin-top: 8px; line-height: 1.6;
+}
+
+.msg-actions {
+  display: flex; gap: 4px; margin-top: 10px;
+  opacity: 0; transition: opacity 0.18s;
+}
+
+.message:hover .msg-actions { opacity: 1; }
+
+.act-btn {
+  background: none; border: 1px solid transparent;
+  border-radius: 7px; padding: 4px 9px;
+  cursor: pointer; color: var(--text-dim);
+  font-size: 10px; font-family: var(--font-mono);
+  display: flex; align-items: center; gap: 4px;
+  transition: all 0.15s;
+}
+
+.act-btn:hover { background: var(--surface2); border-color: var(--border); color: var(--text); }
+
+/* Thinking */
+.thinking-msg {
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: 3px 0; animation: fadeUp 0.2s ease;
+}
+
+.thinking-body { font-size: 12px; color: var(--text-muted); font-family: var(--font-mono); display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+
+.dots span {
+  display: inline-block; width: 4px; height: 4px;
+  border-radius: 50%; background: var(--ember);
+  animation: dotBounce 1s ease-in-out infinite;
+}
+
+.dots span:nth-child(2) { animation-delay: 0.17s; }
+.dots span:nth-child(3) { animation-delay: 0.34s; }
+
+@keyframes dotBounce {
+  0%,60%,100% { transform:translateY(0); opacity:0.4; }
+  30%          { transform:translateY(-5px); opacity:1; }
+}
+
+.divider-time {
+  text-align: center; font-size: 9px; letter-spacing: 1px;
+  color: var(--text-dim); padding: 8px 0 4px;
+  font-family: var(--font-mono);
+}
+
+/* ── INPUT AREA ── */
+.input-wrap {
+  padding: 12px 24px 18px;
+  position: relative; z-index: 5; flex-shrink: 0;
+}
+
+.input-box {
+  max-width: 860px; margin: 0 auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.input-box:focus-within {
+  border-color: var(--ember);
+  box-shadow: 0 4px 32px var(--ember-glow), 0 0 0 1px rgba(240,78,35,0.2);
+}
+
+.input-toolbar {
+  display: flex; align-items: center; gap: 4px;
+  padding: 8px 12px 6px;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+}
+
+[data-theme="light"] .input-toolbar { border-bottom: 1px solid var(--border); }
+
+.tb-chip {
+  display: flex; align-items: center; gap: 5px;
+  background: none; border: 1px solid transparent;
+  border-radius: 7px; padding: 4px 9px;
+  cursor: pointer; color: var(--text-dim);
+  font-size: 10px; font-family: var(--font-mono); font-weight: 500;
+  transition: all 0.18s; letter-spacing: 0.5px;
+}
+
+.tb-chip:hover { background: var(--surface2); border-color: var(--border); color: var(--text); }
+.tb-chip svg { width: 11px; height: 11px; }
+
+.input-row {
+  display: flex; align-items: flex-end; gap: 10px;
+  padding: 10px 12px 12px;
+}
+
+textarea#qInput {
+  flex: 1; background: none; border: none; outline: none;
+  color: var(--text); font-family: var(--font-display);
+  font-size: 14px; line-height: 1.6;
+  resize: none; min-height: 22px; max-height: 160px;
+  overflow-y: auto;
+}
+
+textarea#qInput::placeholder { color: var(--text-dim); }
+textarea#qInput::-webkit-scrollbar { width: 3px; }
+textarea#qInput::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+.send-btn {
+  width: 38px; height: 38px;
+  background: var(--ember);
+  border: none; border-radius: 10px;
+  cursor: pointer; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.2s;
+  box-shadow: 0 2px 12px var(--ember-glow);
+}
+
+.send-btn:hover { background: #e03d12; transform: scale(1.06); box-shadow: 0 4px 20px var(--ember-glow); }
+.send-btn:active { transform: scale(0.96); }
+.send-btn:disabled { background: var(--surface3); box-shadow: none; cursor: not-allowed; }
+.send-btn svg { color: #fff; }
+
+.input-hint {
+  text-align: center; font-size: 9.5px;
+  color: var(--text-dim); font-family: var(--font-mono);
+  margin-top: 7px; letter-spacing: 0.5px;
+}
+
+/* ═══════════════════════════════════════════════════
+   SCHEMA PANEL
+═══════════════════════════════════════════════════ */
+.schema-body {
+  flex: 1; overflow-y: auto; padding: 28px 32px;
+}
+
+.panel-header { margin-bottom: 24px; }
+.panel-title { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+.panel-title span { color: var(--ember); }
+.panel-sub { color: var(--text-muted); font-size: 11px; font-family: var(--font-mono); margin-top: 4px; letter-spacing: 0.5px; }
+
+.tables-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.tbl-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px; overflow: hidden;
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.tbl-card:hover { border-color: var(--ember); transform: translateY(-2px); }
+
+.tbl-card-head {
+  padding: 12px 16px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px;
+}
+
+.tbl-card-name { font-size: 13px; font-weight: 700; font-family: var(--font-mono); color: var(--golden); }
+
+.tbl-rows { padding: 4px 0; }
+
+.tbl-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 16px; transition: background 0.15s;
+}
+
+.tbl-row:hover { background: var(--surface2); }
+.col-n { font-size: 11.5px; color: var(--text-muted); font-family: var(--font-mono); }
+.col-t {
+  font-size: 9px; letter-spacing: 0.5px;
+  color: var(--ember); background: var(--accent-dim);
+  border: 1px solid rgba(240,78,35,0.2);
+  padding: 2px 7px; border-radius: 4px;
+  font-family: var(--font-mono); font-weight: 500; text-transform: uppercase;
+}
+.col-pk { font-size: 8px; color: var(--golden); font-weight: 700; margin-left: 3px; font-family: var(--font-mono); }
+
+/* ═══════════════════════════════════════════════════
+   REPORTS PANEL
+═══════════════════════════════════════════════════ */
+.reports-body { flex:1; overflow-y: auto; padding: 28px 32px; }
+
+.rpt-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px,1fr));
+  gap: 14px;
+}
+
+.rpt-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px; padding: 20px; cursor: pointer;
+  transition: all 0.22s; position: relative; overflow: hidden;
+}
+
+.rpt-card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, var(--ember), var(--golden));
+  transform: scaleX(0); transform-origin: left;
+  transition: transform 0.3s;
+}
+
+.rpt-card:hover { border-color: var(--ember); transform: translateY(-3px); box-shadow: var(--shadow); }
+.rpt-card:hover::before { transform: scaleX(1); }
+
+.rpt-icon { font-size: 26px; margin-bottom: 12px; }
+.rpt-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+.rpt-desc { font-size: 11px; color: var(--text-muted); line-height: 1.5; font-family: var(--font-mono); }
+
+/* ═══════════════════════════════════════════════════
+   TOAST
+═══════════════════════════════════════════════════ */
+.toast {
+  position: fixed; bottom: 22px; right: 22px;
+  background: var(--obsidian); border: 1px solid var(--ember);
+  border-radius: 10px; padding: 10px 16px;
+  font-size: 11px; color: #fff;
+  font-family: var(--font-mono);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4), 0 0 12px var(--ember-glow);
+  transform: translateY(12px) scale(0.96);
+  opacity: 0; transition: all 0.25s; z-index: 1000; pointer-events: none;
+}
+
+.toast.show { transform: translateY(0) scale(1); opacity: 1; }
+
+/* ═══════════════════════════════════════════════════
+   SCROLLBAR GLOBAL
+═══════════════════════════════════════════════════ */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 5px; }
+</style>
+</head>
+<body>
+
+<!-- ═══ SIDEBAR ═══ -->
+<aside class="sidebar" id="sidebar">
+  <!-- Collapse button -->
+  <button class="collapse-btn" onclick="toggleSidebar()" title="Toggle sidebar">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+      <polyline points="15,18 9,12 15,6"/>
+    </svg>
+  </button>
+
+  <!-- Header -->
+  <div class="sb-header">
+    <div class="logo-row">
+      <div class="logo-mark">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <polyline points="16,18 22,12 16,6"/><polyline points="8,6 2,12 8,18"/>
+        </svg>
+      </div>
+      <div class="logo-text-wrap">
+        <div class="logo-name">Chat<span>SQL</span></div>
+        <div class="logo-tag">NL → SQL Engine</div>
+      </div>
+    </div>
+    <button class="new-btn" onclick="newChat()">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <span class="btn-label">New Query</span>
+    </button>
+  </div>
+
+  <!-- Nav -->
+  <div class="sb-nav">
+    <div class="nav-item active" data-tip="Chat" onclick="showPanel('chat')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
+      </svg>
+      <span class="nav-label">Chat</span>
+    </div>
+    <div class="nav-item" data-tip="Schema" onclick="showPanel('schema')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
+        <rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
+      </svg>
+      <span class="nav-label">Schema Map</span>
+    </div>
+    <div class="nav-item" data-tip="Reports" onclick="showPanel('reports')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+        <polyline points="14,2 14,8 20,8"/>
+        <line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/>
+      </svg>
+      <span class="nav-label">Reports</span>
+    </div>
+  </div>
+
+  <!-- Recent -->
+  <div class="sb-section">Recent Queries</div>
+  <div class="sb-recent" id="recentList">
+    <div class="recent-item" onclick="ask('How many teachers completed Level 0 training?')">
+      <div class="ri-text">How many teachers completed Level 0 training?</div>
+      <div class="ri-time">Today · 05:06</div>
+    </div>
+    <div class="recent-item" onclick="ask('how many users are there')">
+      <div class="ri-text">how many users are there</div>
+      <div class="ri-time">Yesterday · 16:12</div>
+    </div>
+    <div class="recent-item" onclick="ask('How many training sessions were completed last month?')">
+      <div class="ri-text">How many training sessions were completed last month?</div>
+      <div class="ri-time">Yesterday · 14:01</div>
+    </div>
+    <div class="recent-item" onclick="ask('Show a count of teachers by department.')">
+      <div class="ri-text">Show a count of teachers by department.</div>
+      <div class="ri-time">Apr 13 · 11:22</div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <div class="sb-footer">
+    <div class="sb-footer-row" data-tip="Settings" onclick="toast('Settings coming soon')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+      </svg>
+      <span class="sb-footer-label">Settings</span>
+    </div>
+    <div class="avatar-wrap" data-tip="Admin">
+      <div class="avatar">AU</div>
+      <div class="av-info">
+        <div class="av-name">Admin User</div>
+        <div class="av-role">admin@chatsql.io</div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- ═══ MAIN ═══ -->
+<main class="main">
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div class="tb-left">
+      <div class="status-dot"></div>
+      <span class="tb-title">Chat</span>
+      <span class="tb-badge">ChatSQL v2</span>
+    </div>
+    <div class="tb-right">
+      <!-- Theme toggle -->
+      <div class="theme-toggle" title="Toggle theme">
+        <button class="tt-btn active" id="darkBtn" onclick="setTheme('dark')">🌙</button>
+        <button class="tt-btn" id="lightBtn" onclick="setTheme('light')">☀️</button>
+      </div>
+      <button class="icon-btn" title="Export" onclick="toast('Exported to CSV ✓')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+          <polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+      </button>
+      <button class="icon-btn" title="Search" onclick="toast('Search mode activated')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ═══ CHAT PANEL ═══ -->
+  <div class="panel active" id="chatPanel">
+    <div class="chat-scroll" id="chatScroll">
+      <!-- Welcome -->
+      <div class="welcome" id="welcome">
+        <div class="wlc-icon">
+          <div class="wlc-ring2"></div>
+          <div class="wlc-ring"></div>
+          <div class="wlc-hex">⬡</div>
+        </div>
+        <h1>Ask <span>ChatSQL</span> anything</h1>
+        <p>// natural language → optimized SQL queries in milliseconds</p>
+        <div class="cards-grid">
+          <div class="sug-card" onclick="ask('How many teachers completed Level 0 training?')">
+            <div class="sc-icon">🎓</div>
+            <div class="sc-text">How many teachers completed Level 0 training?</div>
+          </div>
+          <div class="sug-card" onclick="ask('List teachers who have not completed Level 2 training this year.')">
+            <div class="sc-icon">📋</div>
+            <div class="sc-text">List teachers who haven't completed Level 2 training this year.</div>
+          </div>
+          <div class="sug-card" onclick="ask('How many training sessions were completed last month?')">
+            <div class="sc-icon">📅</div>
+            <div class="sc-text">How many training sessions were completed last month?</div>
+          </div>
+          <div class="sug-card" onclick="ask('Which training level has the highest completion rate?')">
+            <div class="sc-icon">📈</div>
+            <div class="sc-text">Which training level has the highest completion rate?</div>
+          </div>
+          <div class="sug-card" onclick="ask('Show a count of teachers by department.')">
+            <div class="sc-icon">🏢</div>
+            <div class="sc-text">Show a count of teachers by department.</div>
+          </div>
+        </div>
+      </div>
+      <!-- Message container -->
+      <div class="messages" id="msgs" style="display:none;"></div>
+    </div>
+
+    <!-- INPUT -->
+    <div class="input-wrap">
+      <div class="input-box">
+        <div class="input-toolbar">
+          <button class="tb-chip" onclick="toast('Schema context active ✓')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            SCHEMA
+          </button>
+          <button class="tb-chip" onclick="toast('Table selector opened')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 9h18M3 15h18M9 3v18"/></svg>
+            TABLES
+          </button>
+          <button class="tb-chip" onclick="toast('Query history loaded')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102-8.36L1 10"/></svg>
+            HISTORY
+          </button>
+          <button class="tb-chip" onclick="toast('Auto-optimize ON')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            OPTIMIZE
+          </button>
+        </div>
+        <div class="input-row">
+          <textarea id="qInput" rows="1"
+            placeholder="// describe your query in plain English…"
+            onkeydown="handleKey(event)"
+            oninput="autoResize(this)"></textarea>
+          <button class="send-btn" id="sendBtn" onclick="sendMsg()" title="Execute">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <line x1="22" y1="2" x2="11" y2="13"/>
+              <polygon points="22,2 15,22 11,13 2,9"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="input-hint">ENTER to execute · SHIFT+ENTER for newline</div>
+    </div>
+  </div>
+
+  <!-- ═══ SCHEMA PANEL ═══ -->
+  <div class="panel" id="schemaPanel">
+    <div class="schema-body">
+      <div class="panel-header">
+        <div class="panel-title">Schema <span>Map</span></div>
+        <div class="panel-sub">// connected database · 4 tables · read access</div>
+      </div>
+      <div class="tables-grid">
+        <div class="tbl-card">
+          <div class="tbl-card-head">
+            <span>⬡</span>
+            <span class="tbl-card-name">teachers</span>
+          </div>
+          <div class="tbl-rows">
+            <div class="tbl-row"><span class="col-n">id <span class="col-pk">PK</span></span><span class="col-t">INT</span></div>
+            <div class="tbl-row"><span class="col-n">name</span><span class="col-t">VARCHAR</span></div>
+            <div class="tbl-row"><span class="col-n">department</span><span class="col-t">VARCHAR</span></div>
+            <div class="tbl-row"><span class="col-n">email</span><span class="col-t">VARCHAR</span></div>
+            <div class="tbl-row"><span class="col-n">created_at</span><span class="col-t">TIMESTAMP</span></div>
+          </div>
+        </div>
+        <div class="tbl-card">
+          <div class="tbl-card-head"><span>⬡</span><span class="tbl-card-name">training_levels</span></div>
+          <div class="tbl-rows">
+            <div class="tbl-row"><span class="col-n">id <span class="col-pk">PK</span></span><span class="col-t">INT</span></div>
+            <div class="tbl-row"><span class="col-n">level</span><span class="col-t">INT</span></div>
+            <div class="tbl-row"><span class="col-n">name</span><span class="col-t">VARCHAR</span></div>
+            <div class="tbl-row"><span class="col-n">description</span><span class="col-t">TEXT</span></div>
+          </div>
+        </div>
+        <div class="tbl-card">
+          <div class="tbl-card-head"><span>⬡</span><span class="tbl-card-name">completions</span></div>
+          <div class="tbl-rows">
+            <div class="tbl-row"><span class="col-n">id <span class="col-pk">PK</span></span><span class="col-t">INT</span></div>
+            <div class="tbl-row"><span class="col-n">teacher_id <span class="col-pk">FK</span></span><span class="col-t">INT</span></div>
+            <div class="tbl-row"><span class="col-n">level_id <span class="col-pk">FK</span></span><span class="col-t">INT</span></div>
+            <div class="tbl-row"><span class="col-n">completed_at</span><span class="col-t">DATE</span></div>
+            <div class="tbl-row"><span class="col-n">score</span><span class="col-t">DECIMAL</span></div>
+          </div>
+        </div>
+        <div class="tbl-card">
+          <div class="tbl-card-head"><span>⬡</span><span class="tbl-card-name">sessions</span></div>
+          <div class="tbl-rows">
+            <div class="tbl-row"><span class="col-n">id <span class="col-pk">PK</span></span><span class="col-t">INT</span></div>
+            <div class="tbl-row"><span class="col-n">teacher_id <span class="col-pk">FK</span></span><span class="col-t">INT</span></div>
+            <div class="tbl-row"><span class="col-n">session_date</span><span class="col-t">DATE</span></div>
+            <div class="tbl-row"><span class="col-n">duration_mins</span><span class="col-t">INT</span></div>
+            <div class="tbl-row"><span class="col-n">status</span><span class="col-t">ENUM</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ REPORTS PANEL ═══ -->
+  <div class="panel" id="reportsPanel">
+    <div class="reports-body">
+      <div class="panel-header">
+        <div class="panel-title">Saved <span>Reports</span></div>
+        <div class="panel-sub">// 4 reports · last updated today</div>
+      </div>
+      <div class="rpt-grid">
+        <div class="rpt-card" onclick="toast('Opening Training Completion report…')">
+          <div class="rpt-icon">🎓</div>
+          <div class="rpt-title">Training Completion</div>
+          <div class="rpt-desc">Level-by-level completion rates across all departments.</div>
+        </div>
+        <div class="rpt-card" onclick="toast('Opening Department Overview…')">
+          <div class="rpt-icon">🏢</div>
+          <div class="rpt-title">Dept. Overview</div>
+          <div class="rpt-desc">Teacher count and training status per department.</div>
+        </div>
+        <div class="rpt-card" onclick="toast('Opening Monthly Sessions report…')">
+          <div class="rpt-icon">📅</div>
+          <div class="rpt-title">Monthly Sessions</div>
+          <div class="rpt-desc">Sessions completed and hours logged per month.</div>
+        </div>
+        <div class="rpt-card" onclick="toast('Opening Training Gaps analysis…')">
+          <div class="rpt-icon">📉</div>
+          <div class="rpt-title">Training Gaps</div>
+          <div class="rpt-desc">Teachers missing required levels for their role.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- TOAST -->
+<div class="toast" id="toastEl"></div>
+
+<script>
+// ═══ RESPONSE DATA ═══
+const RESPONSES = {
+  'How many teachers completed Level 0 training?': {
+    intro: 'Querying <code style="color:var(--golden);font-family:var(--font-mono)">completions JOIN training_levels</code> for Level 0 completions:',
+    sql: `<span class="kw">SELECT</span>  <span class="fn">COUNT</span>(DISTINCT teacher_id) <span class="kw">AS</span> total_teachers
+<span class="kw">FROM</span>    completions c
+<span class="kw">JOIN</span>    training_levels tl <span class="kw">ON</span> c.level_id = tl.id
+<span class="kw">WHERE</span>   tl.level = <span class="num">0</span>;`,
+    cols: ['total_teachers'],
+    rows: [['142']],
+    insight: '↳ 142 teachers have completed Level 0 (Foundations) training.'
+  },
+  'List teachers who have not completed Level 2 training this year.': {
+    intro: 'Using a subquery with <code style="color:var(--golden);font-family:var(--font-mono)">NOT IN</code> to find missing completions:',
+    sql: `<span class="kw">SELECT</span>  t.name, t.department, t.email
+<span class="kw">FROM</span>    teachers t
+<span class="kw">WHERE</span>   t.id <span class="kw">NOT IN</span> (
+  <span class="kw">SELECT</span>  c.teacher_id
+  <span class="kw">FROM</span>    completions c
+  <span class="kw">JOIN</span>    training_levels tl <span class="kw">ON</span> c.level_id = tl.id
+  <span class="kw">WHERE</span>   tl.level = <span class="num">2</span>
+    <span class="kw">AND</span>   <span class="fn">YEAR</span>(c.completed_at) = <span class="fn">YEAR</span>(<span class="fn">CURDATE</span>())
+)
+<span class="kw">ORDER BY</span> t.department, t.name;`,
+    cols: ['Name', 'Department', 'Email'],
+    rows: [['Alice Moore','Science','a.moore@school.edu'],['Ben Carter','Math','b.carter@school.edu'],['Clara Webb','English','c.webb@school.edu'],['David Ling','Science','d.ling@school.edu']],
+    insight: '↳ 4 teachers are missing Level 2 completion in 2026.'
+  },
+  'List teachers who haven\'t completed Level 2 training this year.': {
+    intro: 'Using a subquery with <code style="color:var(--golden);font-family:var(--font-mono)">NOT IN</code> to find missing completions:',
+    sql: `<span class="kw">SELECT</span>  t.name, t.department, t.email
+<span class="kw">FROM</span>    teachers t
+<span class="kw">WHERE</span>   t.id <span class="kw">NOT IN</span> (...)
+<span class="kw">ORDER BY</span> t.department;`,
+    cols: ['Name', 'Department', 'Email'],
+    rows: [['Alice Moore','Science','a.moore@school.edu'],['Ben Carter','Math','b.carter@school.edu'],['Clara Webb','English','c.webb@school.edu']],
+    insight: '↳ 4 teachers are missing Level 2 completion in 2026.'
+  },
+  'How many training sessions were completed last month?': {
+    intro: 'Filtering <code style="color:var(--golden);font-family:var(--font-mono)">sessions</code> by status and date range:',
+    sql: `<span class="kw">SELECT</span>  <span class="fn">COUNT</span>(*) <span class="kw">AS</span> completed_sessions
+<span class="kw">FROM</span>    sessions
+<span class="kw">WHERE</span>   status = <span class="str">'completed'</span>
+  <span class="kw">AND</span>   session_date >= <span class="fn">DATE_FORMAT</span>(<span class="fn">NOW</span>() - <span class="fn">INTERVAL</span> <span class="num">1</span> <span class="kw">MONTH</span>, <span class="str">'%Y-%m-01'</span>)
+  <span class="kw">AND</span>   session_date <  <span class="fn">DATE_FORMAT</span>(<span class="fn">NOW</span>(), <span class="str">'%Y-%m-01'</span>);`,
+    cols: ['completed_sessions'],
+    rows: [['387']],
+    insight: '↳ 387 sessions completed last month — 12% above the monthly average.'
+  },
+  'Which training level has the highest completion rate?': {
+    intro: 'Computing completion rate per level using a <code style="color:var(--golden);font-family:var(--font-mono)">CROSS JOIN</code>:',
+    sql: `<span class="kw">SELECT</span>  tl.name, tl.level,
+        <span class="fn">ROUND</span>(<span class="fn">COUNT</span>(c.id) * <span class="num">100.0</span> / <span class="fn">COUNT</span>(<span class="kw">DISTINCT</span> t.id), <span class="num">1</span>) <span class="kw">AS</span> rate_pct
+<span class="kw">FROM</span>    training_levels tl
+<span class="kw">CROSS JOIN</span> teachers t
+<span class="kw">LEFT JOIN</span> completions c
+  <span class="kw">ON</span>  c.level_id = tl.id <span class="kw">AND</span> c.teacher_id = t.id
+<span class="kw">GROUP BY</span> tl.id
+<span class="kw">ORDER BY</span> rate_pct <span class="kw">DESC</span>;`,
+    cols: ['Level Name', 'Level', 'Rate %'],
+    rows: [['Foundations','0','94.3'],['Core Skills','1','78.1'],['Advanced','2','52.6'],['Leadership','3','28.4']],
+    insight: '↳ Level 0 "Foundations" leads at 94.3% — consider accelerating Level 3 uptake.'
+  },
+  'Show a count of teachers by department.': {
+    intro: 'Grouping <code style="color:var(--golden);font-family:var(--font-mono)">teachers</code> by department:',
+    sql: `<span class="kw">SELECT</span>  department, <span class="fn">COUNT</span>(*) <span class="kw">AS</span> teacher_count
+<span class="kw">FROM</span>    teachers
+<span class="kw">GROUP BY</span> department
+<span class="kw">ORDER BY</span> teacher_count <span class="kw">DESC</span>;`,
+    cols: ['Department', 'Count'],
+    rows: [['Science','48'],['Math','41'],['English','37'],['History','29'],['Arts','22'],['PE','18']],
+    insight: '↳ Science leads with 48 teachers. Total: 195 across 6 departments.'
+  },
+  'how many users are there': {
+    intro: 'Simple aggregate on the <code style="color:var(--golden);font-family:var(--font-mono)">teachers</code> table:',
+    sql: `<span class="kw">SELECT</span>  <span class="fn">COUNT</span>(*) <span class="kw">AS</span> total_users <span class="kw">FROM</span> teachers;`,
+    cols: ['total_users'],
+    rows: [['195']],
+    insight: '↳ 195 registered users in the system.'
+  }
+};
+
+const DEFAULT_RESP = {
+  intro: 'Generating optimized SQL query…',
+  sql: `<span class="kw">SELECT</span>  * <span class="kw">FROM</span> teachers <span class="kw">LIMIT</span> <span class="num">10</span>;`,
+  cols: ['id', 'name', 'department'],
+  rows: [['1','Sample Teacher','Science'],['2','Another Teacher','Math']],
+  insight: '↳ Query executed successfully. Showing sample results.'
+};
+
+// ═══ STATE ═══
+let busy = false;
+
+// ═══ SIDEBAR COLLAPSE ═══
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('collapsed');
+}
+
+// ═══ THEME ═══
+function setTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  document.getElementById('darkBtn').classList.toggle('active', t === 'dark');
+  document.getElementById('lightBtn').classList.toggle('active', t === 'light');
+}
+
+// ═══ PANEL SWITCH ═══
+function showPanel(name) {
+  ['chat','schema','reports'].forEach((p, i) => {
+    const panel = document.getElementById(p === 'chat' ? 'chatPanel' : p + 'Panel');
+    panel.classList.toggle('active', p === name);
+    document.querySelectorAll('.nav-item')[i].classList.toggle('active', p === name);
+  });
+  // Update topbar title
+  const titles = { chat: 'Chat', schema: 'Schema Map', reports: 'Reports' };
+  document.querySelector('.tb-title').textContent = titles[name];
+}
+
+// ═══ SEND ═══
+function ask(q) {
+  document.getElementById('qInput').value = q;
+  autoResize(document.getElementById('qInput'));
+  sendMsg();
+}
+
+function sendMsg() {
+  const inp = document.getElementById('qInput');
+  const txt = inp.value.trim();
+  if (!txt || busy) return;
+  showChatMode();
+  addUserMsg(txt);
+  inp.value = ''; autoResize(inp);
+  addToRecent(txt);
+  respond(txt);
+}
+
+function showChatMode() {
+  document.getElementById('welcome').style.display = 'none';
+  document.getElementById('msgs').style.display = 'flex';
+}
+
+function addUserMsg(txt) {
+  const c = document.getElementById('msgs');
+  const d = document.createElement('div');
+  d.className = 'msg-group';
+  d.innerHTML = `
+    <div class="divider-time">${now()}</div>
+    <div class="message">
+      <div class="msg-av user">AU</div>
+      <div class="msg-body">
+        <div class="msg-head">
+          <span class="msg-name user">You</span>
+        </div>
+        <div class="msg-text"><p>${esc(txt)}</p></div>
+      </div>
+    </div>`;
+  c.appendChild(d);
+  scrollBottom();
+}
+
+function respond(question) {
+  busy = true;
+  document.getElementById('sendBtn').disabled = true;
+  const c = document.getElementById('msgs');
+
+  const thinking = document.createElement('div');
+  thinking.id = 'thinking';
+  thinking.className = 'thinking-msg';
+  thinking.innerHTML = `
+    <div class="msg-av ai">SQL</div>
+    <div class="msg-body">
+      <div class="msg-head"><span class="msg-name ai">ChatSQL</span></div>
+      <div class="thinking-body">
+        <div class="dots"><span></span><span></span><span></span></div>
+        parsing natural language…
+      </div>
+    </div>`;
+  c.appendChild(thinking);
+  scrollBottom();
+
+  setTimeout(() => {
+    document.getElementById('thinking')?.remove();
+    const r = RESPONSES[question] || DEFAULT_RESP;
+    addAiMsg(r);
+    busy = false;
+    document.getElementById('sendBtn').disabled = false;
+    scrollBottom();
+  }, 800 + Math.random() * 500);
+}
+
+function addAiMsg(r) {
+  const c = document.getElementById('msgs');
+  const thCells = r.cols.map(h => `<th>${h}</th>`).join('');
+  const rows = r.rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('');
+
+  const g = document.createElement('div');
+  g.className = 'msg-group';
+  g.innerHTML = `
+    <div class="message">
+      <div class="msg-av ai">SQL</div>
+      <div class="msg-body">
+        <div class="msg-head">
+          <span class="msg-name ai">ChatSQL</span>
+          <span class="msg-ts">${now()}</span>
+        </div>
+        <div class="msg-text">
+          <p>${r.intro}</p>
+          <div class="sql-wrap">
+            <div class="sql-head">
+              <span class="sql-label">SQL Query</span>
+              <button class="copy-sql" onclick="copySql(this)">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                COPY
+              </button>
+            </div>
+            <div class="sql-code">${r.sql}</div>
+          </div>
+          <div class="result-tag">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20,6 9,17 4,12"/></svg>
+            ${r.rows.length} row${r.rows.length !== 1 ? 's' : ''} · query executed in ${(Math.random()*8+2).toFixed(1)}ms
+          </div>
+          <div class="tbl-wrap">
+            <table class="data-tbl">
+              <thead><tr>${thCells}</tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+          <div class="insight">${r.insight}</div>
+        </div>
+        <div class="msg-actions">
+          <button class="act-btn" onclick="toast('Copied to clipboard ✓')">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            COPY
+          </button>
+          <button class="act-btn" onclick="toast('Exported as CSV ✓')">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            EXPORT
+          </button>
+          <button class="act-btn" onclick="toast('Saved to reports ✓')">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17,21 17,13 7,13"/><polyline points="7,3 7,8 15,8"/></svg>
+            SAVE
+          </button>
+          <button class="act-btn" onclick="toast('Regenerating…')">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102-8.36L1 10"/></svg>
+            RETRY
+          </button>
+        </div>
+      </div>
+    </div>`;
+  c.appendChild(g);
+}
+
+function copySql(btn) {
+  const code = btn.closest('.sql-wrap').querySelector('.sql-code').innerText;
+  navigator.clipboard?.writeText(code);
+  btn.textContent = '✓ COPIED';
+  setTimeout(() => btn.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg> COPY`, 1800);
+}
+
+function newChat() {
+  document.getElementById('msgs').innerHTML = '';
+  document.getElementById('msgs').style.display = 'none';
+  document.getElementById('welcome').style.display = 'flex';
+  busy = false;
+  document.getElementById('sendBtn').disabled = false;
+  toast('New query session started');
+}
+
+function addToRecent(txt) {
+  const list = document.getElementById('recentList');
+  const item = document.createElement('div');
+  item.className = 'recent-item';
+  const short = txt.length > 50 ? txt.slice(0,50) + '…' : txt;
+  item.innerHTML = `<div class="ri-text">${esc(short)}</div><div class="ri-time">Just now</div>`;
+  item.onclick = () => ask(txt);
+  list.insertBefore(item, list.firstChild);
+}
+
+// ═══ UTILS ═══
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 160) + 'px';
+}
+
+function scrollBottom() {
+  const s = document.getElementById('chatScroll');
+  requestAnimationFrame(() => s.scrollTop = s.scrollHeight);
+}
+
+function now() {
+  return new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', hour12:false });
+}
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+let toastT;
+function toast(msg) {
+  const el = document.getElementById('toastEl');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+// Init focus
+document.getElementById('qInput').focus();
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# Local development overrides: mount backend source and enable API hot reload.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+#
+# Run the Next.js app on the host (`cd frontend && npm run dev`) or use the default
+# frontend container from docker-compose.yml for a production-like UI build.
+services:
+  backend:
+    entrypoint: []
+    user: root
+    command:
+      [
+        "uvicorn",
+        "main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--reload",
+        "--reload-dir",
+        "/app",
+      ]
+    volumes:
+      - ./backend:/app
+      - huggingface_hub_cache:/app/.cache/huggingface
+      - vanna_chroma_data:/app/.cache/chatsql

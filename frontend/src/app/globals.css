@@ -1,0 +1,309 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* —— ChatSQL design tokens (chatsql-design.html) —— */
+:root {
+  --ember: #f04e23;
+  --ember-dim: rgba(240, 78, 35, 0.12);
+  --ember-glow: rgba(240, 78, 35, 0.25);
+  --golden: #f0a500;
+  --golden-dim: rgba(240, 165, 0, 0.12);
+  --obsidian: #2a2a28;
+  --sw-full: 240px;
+  --sw-icon: 60px;
+  --transition-ui: 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+
+  --agent-step-running: #f0a500;
+  --agent-step-done: #3ecb7a;
+  --agent-step-error: #ef4444;
+}
+
+[data-theme="dark"] {
+  --bg: #1c1c1a;
+  --bg2: #222220;
+  --surface: #272725;
+  --surface2: #2f2f2c;
+  --surface3: #363633;
+  --border: #3a3a36;
+  --border-hi: #4a4a44;
+  --text: #f0ede4;
+  --text-muted: #8a8a7e;
+  --text-dim: #52524a;
+  --code-bg: #1a1a18;
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  --glow: 0 0 40px var(--ember-glow);
+  --topbar-bg: rgba(28, 28, 26, 0.9);
+}
+
+[data-theme="light"] {
+  --bg: #f5f2ea;
+  --bg2: #efebe0;
+  --surface: #ffffff;
+  --surface2: #f8f5ee;
+  --surface3: #f0ede4;
+  --border: #e0ddd4;
+  --border-hi: #ccc9be;
+  --text: #1c1c1a;
+  --text-muted: #5a5a50;
+  --text-dim: #9a9a8e;
+  --code-bg: #1c1c1a;
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+  --glow: 0 0 30px rgba(240, 78, 35, 0.15);
+  --topbar-bg: rgba(245, 242, 234, 0.9);
+}
+
+[data-theme="dark"],
+[data-theme="light"] {
+  --surface-0: var(--bg);
+  --surface-1: var(--surface);
+  --surface-2: var(--surface2);
+  --surface-3: var(--surface3);
+  --text-primary: var(--text);
+  --text-secondary: var(--text-muted);
+  --text-muted: var(--text-dim);
+  --border-strong: var(--border-hi);
+  --brand-50: var(--ember-dim);
+  --brand-100: rgba(240, 78, 35, 0.18);
+  --brand-500: var(--ember);
+  --brand-600: #e03d12;
+  --brand-700: #c43510;
+  --success: #3ecb7a;
+  --warning: var(--golden);
+  --error: #ef4444;
+  --info: #7eb8e0;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+
+  ::selection {
+    background: var(--brand-100);
+    color: var(--text-primary);
+  }
+
+  body {
+    color: var(--text-primary);
+    background: var(--surface-0);
+    font-family: var(--font-syne), ui-sans-serif, system-ui, sans-serif;
+    transition:
+      background var(--transition-ui),
+      color var(--transition-ui);
+  }
+
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: var(--font-jetbrains), ui-monospace, monospace;
+  }
+
+  /* Subtle scrollbars that follow theme tokens */
+  * {
+    scrollbar-color: var(--border-hi) transparent;
+    scrollbar-width: thin;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: var(--border-hi);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--text-dim);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+}
+
+@layer components {
+  .text-display {
+    font-size: 2.25rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .text-headline {
+    font-size: 1.875rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .text-heading {
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .text-title {
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .text-body {
+    font-size: 0.9375rem;
+    font-weight: 400;
+    line-height: 1.6;
+  }
+  .text-small {
+    font-size: 0.8125rem;
+    font-weight: 400;
+    line-height: 1.5;
+  }
+  .text-micro {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0.04em;
+  }
+
+  /* Solid main pane — no grid or decorative overlays */
+  .dashboard-main-bg {
+    background-color: var(--surface-0);
+  }
+}
+
+@keyframes schema-highlight-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(240, 78, 35, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(240, 78, 35, 0);
+  }
+}
+
+.schema-map-highlight {
+  animation: schema-highlight-pulse 2.2s ease-in-out infinite;
+}
+
+/* Schema map: fixed light “diagram” look (not app ember/dark theme) */
+@keyframes schema-map-highlight-pulse-legacy {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(67, 97, 238, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(67, 97, 238, 0);
+  }
+}
+
+.schema-map-light {
+  color-scheme: light;
+  --surface-0: #ffffff;
+  --surface-1: #f8f9fb;
+  --surface-2: #f0f2f5;
+  --surface-3: #e4e7ec;
+  --text-primary: #0d1117;
+  --text-secondary: #4b5563;
+  --text-muted: #9ca3af;
+  --border: #e4e7ec;
+  --border-strong: #d1d5db;
+  --brand-50: #f0f4ff;
+  --brand-100: #e0e9ff;
+  --brand-500: #4361ee;
+  --brand-600: #3451d1;
+  --brand-700: #2d44b5;
+  --success: #10b981;
+}
+
+.schema-map-light .schema-map-highlight {
+  animation: schema-map-highlight-pulse-legacy 2.2s ease-in-out infinite;
+}
+
+@keyframes chatsql-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes chatsql-hex-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 40px var(--ember-glow), 0 0 80px rgba(240, 78, 35, 0.1);
+  }
+  50% {
+    box-shadow: 0 0 60px rgba(240, 78, 35, 0.5), 0 0 120px rgba(240, 78, 35, 0.2);
+  }
+}
+
+@keyframes chatsql-ring-pulse {
+  0%,
+  100% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.2;
+    transform: scale(1.05);
+  }
+}
+
+.animate-chatsql-ring {
+  animation: chatsql-ring-pulse 3s ease-in-out infinite;
+}
+
+@keyframes chatsql-status-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes chatsql-dot-bounce {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  30% {
+    transform: translateY(-5px);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schema-map-highlight,
+  .schema-map-light .schema-map-highlight {
+    animation: none;
+  }
+  .animate-chatsql-fade-up {
+    animation: none !important;
+  }
+  .animate-chatsql-hex {
+    animation: none !important;
+  }
+  .motion-safe\:animate-chatsql-ring {
+    animation: none !important;
+  }
+  .animate-chatsql-blink {
+    animation: none !important;
+  }
+  .animate-chatsql-dot > span {
+    animation: none !important;
+  }
+}
+
+.react-flow__node {
+  overflow: visible;
+}

@@ -1,0 +1,13 @@
+# Production-oriented overrides (tighten runtime flags). Use with the base compose file:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Set secrets and URLs in backend/.env and the host environment; do not commit real credentials.
+services:
+  backend:
+    environment:
+      ENVIRONMENT: production
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+
+  frontend:
+    environment:
+      NODE_ENV: production
