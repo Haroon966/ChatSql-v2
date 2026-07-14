@@ -1,107 +1,105 @@
-# ChatSQL
+# Orchestra Agent Team + TBProd knowledge pack
 
-Natural language → SQL intelligence platform described in `PRD.md`.
+Multi-LLM orchestration (**MCP + CLI**) for warehouse analysis on top of the TBProd database knowledge pack. No web UI.
 
-## Architecture
+## What it does
 
-```mermaid
-flowchart LR
-  Browser[User Browser] --> Next[Next.js 15 App]
-  Next -->|JWT via NextAuth| FastAPI[FastAPI Backend]
-  Next -->|SSE /api/query/stream proxy| FastAPI
-  FastAPI --> Postgres[(PostgreSQL + pgvector)]
-  FastAPI --> Vanna[Vanna AI]
-  Vanna --> Postgres
-  Next --> LangfuseUI[Langfuse UI :3001]
-  LangfuseUI --> Postgres
-```
+1. **Reasoning → Planning → Plan Execution → SQL Writer → SQL Executor → Report**
+2. Uses [`knowledge/`](knowledge/) for schema, domains, and inferred joins
+3. Runs **read-only** SQL on BigQuery (preferred when configured), else Postgres (`DATA_DATABASE_URL`), else [`db/sample.db`](db/sample.db)
+4. Exports **PDF / DOCX / XLSX / charts / interactive HTML dashboard / video** automatically (no custom export code)
+5. Publishes a convenience package to root [`deliverables/`](deliverables/) (latest files flat + `history/`)
+6. Optional **[OpenMontage](https://github.com/calesthio/OpenMontage)** install for full agentic video production
 
-## Prerequisites
-
-- Docker + Docker Compose
-- Node 20+ (for local frontend dev outside Docker)
-- Python 3.12+ (for local backend dev outside Docker)
-
-> Note: the first `pip install -r backend/requirements.txt` can take several minutes because Vanna pulls embedding / vector-store dependencies.
-
-## Quick start (Docker Compose)
-
-1. Copy env files:
+## Quick start
 
 ```bash
-cp .env.example .env
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env.local
-```
-
-2. Fill in at least:
-
-- `ANTHROPIC_API_KEY` (backend `.env`)
-- `JWT_SECRET` (backend) and **`AUTH_SECRET`** or `NEXTAUTH_SECRET` in **`frontend/.env.local`** (long random strings; Auth.js v5 prefers `AUTH_SECRET`)
-- Optional: `GROQ_API_KEY` in **`frontend/.env.local`** if you want the CopilotKit runtime (`/api/copilotkit`) to connect; the main chat uses the FastAPI SSE proxy without it. Override the Groq model with `GROQ_COPILOT_MODEL` if needed.
-
-3. Start the stack:
-
-```bash
-docker compose up --build
-```
-
-For **API hot reload** with a bind-mounted backend, use
-`docker compose -f docker-compose.yml -f docker-compose.dev.yml up` (see [docker-compose.dev.yml](docker-compose.dev.yml)).
-For **`ENVIRONMENT=production`** on the API container, add
-`-f docker-compose.prod.yml` (see [docker-compose.prod.yml](docker-compose.prod.yml)).
-
-The frontend container sets **`INTERNAL_API_URL=http://backend:8000`** so NextAuth and API route proxies can reach FastAPI. Your browser still uses **`NEXT_PUBLIC_API_URL`** (`http://localhost:8000`).
-
-4. Train Vanna (after Postgres is healthy and tables exist):
-
-```bash
-docker compose exec backend python vanna_setup.py
-```
-
-5. Open the app:
-
-- Frontend: `http://localhost:3000` (sign-in at `/`, then Chat at `/chat`)
-- Backend health: `http://localhost:8000/health`
-- Langfuse UI: `http://localhost:3001`
-
-### Default credentials (dev seed)
-
-After the backend runs migrations/seed on startup:
-
-- Email: `admin@chatsql.local`
-- Password: `password`
-
-## Local development (without Docker UI containers)
-
-### Backend
-
-```bash
-cd backend
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
+pip install -e .
+cp .env.example .env   # set BIGQUERY_* or DATA_DATABASE_URL + at least one LLM API key
+
+python scripts/install_skills.py
+
+orchestra models
+orchestra run "How many valid FDE schools are there?" --export pdf,xlsx,chart,dashboard
+orchestra mcp          # stdio MCP for Cursor / Claude / Codex
 ```
 
-### Frontend
+**Analysis / reports:** `orchestra_run` / `orchestra run "…"` with `pdf`, `docx`, `xlsx`, `chart`, `dashboard`.
+
+**Video / image:** do **not** use `orchestra_run` for video. Use skill `openmontage-video` — Cursor Claude agent runs SQL via `execute_sql_tool`, then `make_video_tool` (see `.cursor/rules/video-image-claude.mdc`). Full cinematic pipelines: `python scripts/install_openmontage.py` then `openmontage/AGENT_GUIDE.md`.
+
+Interactive dashboards: `--export dashboard` (or `html`) writes `dashboard.html` with Plotly charts.
+
+**Find your files:** open [`deliverables/START_HERE.html`](deliverables/START_HERE.html). Latest exports sit flat in `deliverables/`; older runs are under `deliverables/history/`.
+
+### Cursor MCP snippet
+
+Add to MCP settings (example):
+
+```json
+{
+  "mcpServers": {
+    "orchestra": {
+      "command": "orchestra",
+      "args": ["mcp"],
+      "cwd": "/absolute/path/to/chatsql"
+    }
+  }
+}
+```
+
+Then ask: `@Orchestra Analyze teacher training completion and export a PDF`.
+
+## Layout
+
+```text
+AGENTS.md / CLAUDE.md / PRD.md
+orchestra/           # MCP + CLI + agents + tools
+knowledge/           # generated DB knowledge pack
+db/                  # schemas, samples, SQLite sandbox
+.cursor/skills/      # domain + orchestra skills
+scripts/build_knowledge.py
+scripts/install_skills.py
+scripts/install_openmontage.py
+openmontage/         # local OpenMontage clone (gitignored)
+```
+
+## Environment
+
+See [`.env.example`](.env.example):
+
+| Variable | Purpose |
+|----------|---------|
+| `ORCHESTRA_DATA_BACKEND` | `auto` (default), `bigquery`, `postgres`, or `sqlite` |
+| `BIGQUERY_PROJECT` / `BIGQUERY_DATASET` | Live BigQuery warehouse (set explicitly; no hard-coded default) |
+| `BIGQUERY_CREDENTIALS_FILE` / `GOOGLE_APPLICATION_CREDENTIALS` | SA JSON; else ADC |
+| `DATA_DATABASE_URL` | Live Postgres (used when BQ unavailable or backend forced) |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `XAI_API_KEY` | LLM providers |
+| `ORCHESTRA_*_MODEL` | Per-agent `provider:model` |
+| `ORCHESTRA_FALLBACK_MODELS` | JSON list of fallback models |
+| `ORCHESTRA_DELIVERABLES_DIR` | User-facing exports folder (default `deliverables/`) |
+| `ORCHESTRA_ROW_LIMIT` | Max rows (default 500) |
+| `OPENMONTAGE_ROOT` | Path to OpenMontage install (default `openmontage`) |
+
+## Knowledge pack
+
+Regenerate after refreshing `db/`:
 
 ```bash
-cd frontend
-npm install
-cp .env.example .env.local
-npm run dev
+python3 scripts/build_knowledge.py
 ```
 
-## Project structure
+Domain routing and join rules: [AGENTS.md](AGENTS.md).
 
-- `frontend/` — Next.js 15 (App Router) + Tailwind + NextAuth + TanStack Query + Zustand (see `FRONTEND_SKILL.md`)
-- `backend/` — FastAPI + LangGraph + Vanna + SQLAlchemy async (see `BACKEND_SKILL.md`)
-- `docker/` — Postgres init scripts (extensions, sample schema, Langfuse DB)
+## Skills
 
-## Conventions
+Canonical skills live in `.cursor/skills/` (Orchestra domains, OpenMontage video, [GSAP](https://github.com/greensock/gsap-skills)). Install to Claude/Codex/etc.:
 
-- Product requirements and phase tracking live in `PRD.md` (auto-maintained checklists).
-- Frontend/back-end “laws” live in `FRONTEND_SKILL.md` and `BACKEND_SKILL.md`.
-# ChatSql-v2
+```bash
+python scripts/install_skills.py
+# or refresh GSAP only:
+# npx skills add https://github.com/greensock/gsap-skills
+```
+# Chatsql-MCP
